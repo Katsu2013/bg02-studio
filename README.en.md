@@ -18,7 +18,7 @@ Using the Web Bluetooth API in Chrome or Edge, you can align any image to the ba
    - However, protocol analysis showed that custom display faces (`WatchTheme3`) do not use the device's internal font ROM; instead, the device renders a **240×240 Baseline JPEG** pushed from the app.
    - Existing open-source tooling such as `openfantasymap/badger` targets the legacy `baji` (`PRODUCT_ID = 0x25`) protocol and is incompatible with `BG02` (`LJ733` / `mywatchsdklib`). Therefore, this project implements the `mywatchsdklib` WatchTheme3 JPEG protocol natively in TypeScript with zero runtime dependencies.
 
-See [docs/BACKGROUND.md](./docs/BACKGROUND.md) and [docs/PROTOCOL.md](./docs/PROTOCOL.md) (Japanese) for full technical notes.
+See [docs/BACKGROUND.md](./docs/BACKGROUND.md), [docs/PROTOCOL.md](./docs/PROTOCOL.md), and the hardware teardown report [docs/HARDWARE.md](./docs/HARDWARE.md) (Japanese) for full technical notes.
 
 ---
 
@@ -64,8 +64,8 @@ Due to Web Bluetooth API and device firmware constraints, the following are not 
    - Web Bluetooth requires **Chrome or Edge on Desktop or Android** over HTTPS (or `http://localhost`). **iOS Safari is not supported.** BLE disconnects when the browser tab/app is closed.
 5. **No Cloud Features (Simultaneous Translation / Official OTA)**
    - Excluded intentionally to stay 100% offline and independent of vendor cloud APIs.
-6. **Unverified Optional Commands Excluded in Phase 1**
-   - Commands defined in the companion APK whose `BG02` firmware support is not yet verified on real hardware (video MJPEG-AVI `fileType = 1`, `0x20/0x03` watch list, time sync, find device) are omitted from Phase 1.
+6. **Additional Optional Commands Not Yet Exposed in the UI**
+   - Video transfer (MJPEG-AVI `fileType = 1`), find device, watch list (`0x20/0x03` / `0x20/0x05`), and time sync (`0x12/0x01`) are not yet integrated into the PWA UI (note: time sync and watch list queries have since been verified on physical `BG02` hardware and documented in [docs/PROTOCOL.md](./docs/PROTOCOL.md)).
 
 ---
 

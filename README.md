@@ -18,7 +18,7 @@ Web Bluetooth API を利用し、ブラウザ上（Chrome / Edge）から直接�
    - 一方で調査を進める中で、カスタム画像表示（`WatchTheme3`）は端末フォント ROM に依存せず、**240×240 の Baseline JPEG 画像を BLE 経由で転送して表示する仕組み**であることが判明しました。
    - 既知のオープンソース実装 `openfantasymap/badger`（旧 `baji` プロトコル `PRODUCT_ID = 0x25`）は本機 `BG02` と非互換だったため、プロトコル解析結果をもとにゼロから安全な TypeScript PWA として構築しています。
 
-詳細な記録は [docs/BACKGROUND.md](./docs/BACKGROUND.md) および [docs/PROTOCOL.md](./docs/PROTOCOL.md) を参照してください。
+詳細な記録は [docs/BACKGROUND.md](./docs/BACKGROUND.md)、[docs/PROTOCOL.md](./docs/PROTOCOL.md)、および実機分解・基板構成レポート [docs/HARDWARE.md](./docs/HARDWARE.md) を参照してください。
 
 ---
 
@@ -65,7 +65,7 @@ Web Bluetooth API および端末側ファームウェア・OS 仕様上、以�
 5. **クラウド依存機能（AI 同時通訳・公式 OTA アップデート等）**
    - 外部クラウド通信を行わない設計ポリシーおよび公式サーバー仕様上の理由から搭載しません。
 6. **動画 (AVI) 転送・時刻同期・端末を探す・一覧取得（`0x20/0x03`）など**
-   - 公式 APK 内にコマンド定義はあるものの実機 `BG02` での挙動が未検証の機能は、安全のため初期リリース対象外としています（検証用ツール側で確認後に拡張検討）。
+   - ※時刻同期（`0x12/0x01`）やスロット一覧取得（`0x20/0x03` / `0x20/0x05`）等は実機 BLE 検証を完了済みですが（[docs/PROTOCOL.md](./docs/PROTOCOL.md) 参照）、現行 PWA UI には未組み込みのため今後の拡張候補としています。
 
 ---
 
