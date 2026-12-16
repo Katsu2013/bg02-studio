@@ -20,7 +20,7 @@
   "devDependencies": {
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
-    "vite": "^8.3.8",
+    "vite": "^8.4.2",
     "vitest": "^5.1.0"
   }
 }
