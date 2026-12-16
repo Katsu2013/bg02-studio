@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   clampRelativeScale,
   computeContainRelativeScale,
   computeCoverScale,
   ImageInputLimitError,
+  inspectImageHeaderDimensions,
   loadLocalImageFile,
   MAX_INPUT_IMAGE_BYTES,
   MAX_INPUT_IMAGE_DIMENSION_PX,
@@ -96,5 +97,84 @@ describe("badgeCompositor transform & geometry math", () => {
       name: "ImageInputLimitError",
       code: "file_too_large",
     });
+  });
+
+  it("parses PNG, GIF, BMP, WebP, and JPEG headers and rejects image bombs before decoding", async () => {
+    // PNG IHDR (20000x20000 in only 24 bytes)
+    const pngBomb = new Uint8Array(24);
+    pngBomb.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    pngBomb.set([0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52], 8);
+    new DataView(pngBomb.buffer).setUint32(16, 20000, false);
+    new DataView(pngBomb.buffer).setUint32(20, 20000, false);
+    expect(inspectImageHeaderDimensions(pngBomb)).toEqual({ width: 20000, height: 20000 });
+
+    // GIF89a (640x480)
+    const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x80, 0x02, 0xe0, 0x01]);
+    expect(inspectImageHeaderDimensions(gif)).toEqual({ width: 640, height: 480 });
+
+    // BMP top-down (negative height -320 => 320)
+    const bmp = new Uint8Array(26);
+    bmp[0] = 0x42;
+    bmp[1] = 0x4d;
+    const bmpDv = new DataView(bmp.buffer);
+    bmpDv.setUint32(14, 40, true);
+    bmpDv.setInt32(18, 512, true);
+    bmpDv.setInt32(22, -320, true);
+    expect(inspectImageHeaderDimensions(bmp)).toEqual({ width: 512, height: 320 });
+
+    // WebP VP8X (10000x10000)
+    const webpX = new Uint8Array(30);
+    webpX.set([0x52, 0x49, 0x46, 0x46], 0);
+    webpX.set([0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58], 8);
+    const wMinus1 = 10000 - 1;
+    const hMinus1 = 10000 - 1;
+    webpX[24] = wMinus1 & 0xff;
+    webpX[25] = (wMinus1 >> 8) & 0xff;
+    webpX[26] = (wMinus1 >> 16) & 0xff;
+    webpX[27] = hMinus1 & 0xff;
+    webpX[28] = (hMinus1 >> 8) & 0xff;
+    webpX[29] = (hMinus1 >> 16) & 0xff;
+    expect(inspectImageHeaderDimensions(webpX)).toEqual({ width: 10000, height: 10000 });
+
+    // WebP VP8L (300x200)
+    const webpL = new Uint8Array(30);
+    webpL.set([0x52, 0x49, 0x46, 0x46], 0);
+    webpL.set([0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c], 8);
+    webpL[20] = 0x2f;
+    new DataView(webpL.buffer).setUint32(21, (300 - 1) | ((200 - 1) << 14), true);
+    expect(inspectImageHeaderDimensions(webpL)).toEqual({ width: 300, height: 200 });
+
+    // WebP VP8 lossy (800x600)
+    const webpLossy = new Uint8Array(30);
+    webpLossy.set([0x52, 0x49, 0x46, 0x46], 0);
+    webpLossy.set([0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20], 8);
+    webpLossy.set([0x9d, 0x01, 0x2a], 23);
+    new DataView(webpLossy.buffer).setUint16(26, 800, true);
+    new DataView(webpLossy.buffer).setUint16(28, 600, true);
+    expect(inspectImageHeaderDimensions(webpLossy)).toEqual({ width: 800, height: 600 });
+
+    // JPEG SOF2 (Progressive 9000x9000)
+    const jpegBomb = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xc2, 0x00, 0x0b, 0x08,
+      (9000 >> 8) & 0xff, 9000 & 0xff,
+      (9000 >> 8) & 0xff, 9000 & 0xff,
+      0x03,
+      0xff, 0xd9,
+    ]);
+    expect(inspectImageHeaderDimensions(jpegBomb)).toEqual({ width: 9000, height: 9000 });
+
+    // Verify loadLocalImageFile rejects the tiny-byte PNG image bomb BEFORE calling URL.createObjectURL
+    const createUrlSpy = vi.spyOn(URL, "createObjectURL");
+    try {
+      const bombFile = new File([pngBomb], "bomb.png", { type: "image/png" });
+      await expect(loadLocalImageFile(bombFile)).rejects.toMatchObject({
+        name: "ImageInputLimitError",
+        code: "dimensions_too_large",
+      });
+      expect(createUrlSpy).not.toHaveBeenCalled();
+    } finally {
+      createUrlSpy.mockRestore();
+    }
   });
 });

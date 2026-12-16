@@ -54,6 +54,20 @@ export const MAX_INPUT_IMAGE_DIMENSION_PX = 8192;
  */
 export const MAX_INPUT_IMAGE_PIXELS = 40_000_000;
 
+/** Initial byte prefix read from a local image file to parse dimensions before browser decoding. */
+const IMAGE_HEADER_INITIAL_PEEK_BYTES = 64 * 1024;
+
+/** Extended byte prefix scanned for JPEG SOF markers when large EXIF/ICC profiles precede SOF. */
+const JPEG_HEADER_MAX_SCAN_BYTES = 1024 * 1024;
+
+/** Decoded or header-parsed natural pixel dimensions of an image container. */
+export interface ImageDimensions {
+  /** Image width in pixels. */
+  readonly width: number;
+  /** Image height in pixels. */
+  readonly height: number;
+}
+
 /** Machine-readable reason why a user-selected image file was rejected before compositing. */
 export type ImageInputLimitErrorCode = "empty_file" | "file_too_large" | "dimensions_too_large";
 
@@ -266,23 +280,206 @@ export function computeContainRelativeScale(
 }
 
 /**
+ * Parses pixel dimensions directly from PNG, GIF, BMP, WebP, or JPEG container headers
+ * without invoking the browser's full bitmap decoder.
+ *
+ * // 意図: 高圧縮された極大寸法画像（Image Bomb）を `new Image()` デコード前に検出し、
+ * //       巨大なピクセルバッファ確保によるタブクラッシュを防ぐ。
+ *
+ * @param bytes - Leading bytes of a local image file.
+ * @returns Parsed `{ width, height }`, or `null` when the container format is unknown or truncated.
+ */
+export function inspectImageHeaderDimensions(bytes: Uint8Array): ImageDimensions | null {
+  if (bytes.length < 10) {
+    return null;
+  }
+
+  // PNG: 8-byte signature + IHDR chunk (width @ 16..19 BE, height @ 20..23 BE)
+  if (
+    bytes.length >= 24 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a &&
+    bytes[12] === 0x49 &&
+    bytes[13] === 0x48 &&
+    bytes[14] === 0x44 &&
+    bytes[15] === 0x52
+  ) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: dv.getUint32(16, false), height: dv.getUint32(20, false) };
+  }
+
+  // GIF: "GIF87a" / "GIF89a" (width @ 6..7 LE, height @ 8..9 LE)
+  if (
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: dv.getUint16(6, true), height: dv.getUint16(8, true) };
+  }
+
+  // BMP: "BM" + DIB header
+  if (bytes.length >= 26 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const dibSize = dv.getUint32(14, true);
+    if (dibSize === 12) {
+      return { width: dv.getUint16(18, true), height: dv.getUint16(20, true) };
+    }
+    if (dibSize >= 40) {
+      return { width: dv.getInt32(18, true), height: Math.abs(dv.getInt32(22, true)) };
+    }
+  }
+
+  // WebP: "RIFF" <len> "WEBP" + VP8X / VP8L / VP8
+  if (
+    bytes.length >= 30 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // VP8X (Extended WebP)
+    if (bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x58) {
+      const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+      const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+      return { width, height };
+    }
+    // VP8L (Lossless WebP)
+    if (
+      bytes[12] === 0x56 &&
+      bytes[13] === 0x50 &&
+      bytes[14] === 0x38 &&
+      bytes[15] === 0x4c &&
+      bytes[20] === 0x2f
+    ) {
+      const bits = dv.getUint32(21, true);
+      const width = (bits & 0x3fff) + 1;
+      const height = ((bits >>> 14) & 0x3fff) + 1;
+      return { width, height };
+    }
+    // VP8  (Lossy WebP)
+    if (
+      bytes[12] === 0x56 &&
+      bytes[13] === 0x50 &&
+      bytes[14] === 0x38 &&
+      bytes[15] === 0x20 &&
+      bytes[23] === 0x9d &&
+      bytes[24] === 0x01 &&
+      bytes[25] === 0x2a
+    ) {
+      const width = dv.getUint16(26, true) & 0x3fff;
+      const height = dv.getUint16(28, true) & 0x3fff;
+      return { width, height };
+    }
+  }
+
+  // JPEG: SOI (FF D8) + any SOF marker (C0..C3, C5..C7, C9..CB, CD..CF)
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let index = 2;
+    while (index + 3 < bytes.length) {
+      if (bytes[index] !== 0xff) {
+        index += 1;
+        continue;
+      }
+      while (index < bytes.length && bytes[index] === 0xff) {
+        index += 1;
+      }
+      if (index >= bytes.length) {
+        break;
+      }
+      const marker = bytes[index];
+      index += 1;
+      if (marker === 0xd9 || marker === 0xda) {
+        break;
+      }
+      if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd8)) {
+        continue;
+      }
+      if (index + 1 >= bytes.length) {
+        break;
+      }
+      const segmentLength = (bytes[index] << 8) | bytes[index + 1];
+      const isSofMarker =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (isSofMarker && index + 6 < bytes.length) {
+        const height = (bytes[index + 3] << 8) | bytes[index + 4];
+        const width = (bytes[index + 5] << 8) | bytes[index + 6];
+        return { width, height };
+      }
+      index += Math.max(2, segmentLength);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Inspects a `File`'s leading container header bytes before bitmap decoding
+ * and validates dimensions early whenever the format header is recognized.
+ *
+ * @param file - Candidate user-selected image file.
+ * @throws {ImageInputLimitError} When header dimensions already exceed safe bounds.
+ */
+async function preValidateInputImageHeader(file: File): Promise<void> {
+  if (typeof file.slice !== "function") {
+    return;
+  }
+  const initialSlice = file.slice(0, Math.min(file.size, IMAGE_HEADER_INITIAL_PEEK_BYTES));
+  if (typeof initialSlice.arrayBuffer !== "function") {
+    return;
+  }
+  const initialBytes = new Uint8Array(await initialSlice.arrayBuffer());
+  let dims = inspectImageHeaderDimensions(initialBytes);
+
+  // 意図: 大きな EXIF/ICC プロファイルを含む JPEG では SOF が 64KiB より後ろに出現し得るため、JPEG に限り最大 1MiB まで再走査する。
+  if (
+    !dims &&
+    initialBytes.length >= 2 &&
+    initialBytes[0] === 0xff &&
+    initialBytes[1] === 0xd8 &&
+    file.size > IMAGE_HEADER_INITIAL_PEEK_BYTES
+  ) {
+    const extendedSlice = file.slice(0, Math.min(file.size, JPEG_HEADER_MAX_SCAN_BYTES));
+    const extendedBytes = new Uint8Array(await extendedSlice.arrayBuffer());
+    dims = inspectImageHeaderDimensions(extendedBytes);
+  }
+
+  if (dims) {
+    validateInputImageDimensions(dims.width, dims.height);
+  }
+}
+
+/**
  * Loads a user-selected image `File` locally inside the browser using `URL.createObjectURL`.
  *
- * // 意図: 一切のサーバーアップロードや外部通信を行わず、ブラウザ内のメモリのみでデコード・解放する。
+ * // 意図: 一切のサーバーアップロードや外部通信を行わず、デコード前にファイルサイズとコンテナヘッダ寸法を検査したうえでブラウザ内のみでデコード・解放する。
  *
  * @param file - Image file selected via `<input type="file">` or drag-and-drop.
  * @returns Loaded `HTMLImageElement` ready for Canvas 2D drawing.
  * @throws {ImageInputLimitError | Error} When the file exceeds size/dimension bounds or cannot be decoded as an image.
  */
-export function loadLocalImageFile(file: File): Promise<HTMLImageElement> {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    try {
-      validateInputImageFileSize(file.size);
-    } catch (err) {
-      reject(err);
-      return;
-    }
+export async function loadLocalImageFile(file: File): Promise<HTMLImageElement> {
+  validateInputImageFileSize(file.size);
+  await preValidateInputImageHeader(file);
 
+  return new Promise<HTMLImageElement>((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
