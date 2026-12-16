@@ -46,10 +46,19 @@ export const jaDictionary: TranslationSchema = {
     statusDisconnectedNamed: "{name}（未接続）",
     btnRetryConnect: "再試行",
     btnReselectBluetooth: "Bluetoothで選び直す",
+    btnSearchAllBle: "一覧に見つからない場合はすべての端末を表示",
     imageLoadErrorKeepDraft:
       "選んだ画像を読み込めませんでした。編集中の画像はそのまま残っていますので、別の写真を選び直してください。",
     imageLoadErrorEmpty:
       "画像を読み込めませんでした。JPEG や PNG などの画像ファイルを選び直してください。",
+    imageFileTooLargeKeepDraft:
+      "選んだ画像のファイルサイズが大きすぎます（上限 {maxMb} MB）。編集中の画像はそのまま残っていますので、小さい画像を選び直してください。",
+    imageFileTooLargeEmpty:
+      "画像のファイルサイズが大きすぎます（上限 {maxMb} MB）。小さい画像ファイルを選び直してください。",
+    imageDimensionsTooLargeKeepDraft:
+      "選んだ画像の解像度が大きすぎます（最大 {maxPx} px まで）。編集中の画像はそのまま残っていますので、解像度を下げた画像を選び直してください。",
+    imageDimensionsTooLargeEmpty:
+      "画像の解像度が大きすぎます（最大 {maxPx} px まで）。解像度を下げた画像を選び直してください。",
   },
   editor: {
     screenTitle: "写真を整える",

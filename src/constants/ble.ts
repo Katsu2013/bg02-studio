@@ -153,8 +153,45 @@ export const DIAL_CFG_MASK_BG_ONLY = 0x08;
 /** Fallback chunk size (bytes) when `dialInfo.watchThemeShortPkgLength` has not been queried yet. */
 export const DEFAULT_DIAL_CHUNK_BYTES = 5000;
 
+/**
+ * Minimum permitted WatchTheme3 chunk length (bytes) accepted from device telemetry or upload options.
+ *
+ * // 意図: 極小チャンク長 (例: 1B) による数万チャンク分割・シーケンス番号溢れ (uint16) や転送ハングを防ぐ。
+ */
+export const MIN_DIAL_CHUNK_BYTES = 64;
+
+/**
+ * Maximum permitted WatchTheme3 chunk length (bytes) accepted from device telemetry or upload options.
+ *
+ * // 意図: 0xCD フレームの uint16 長さフィールド超過や異常バッファ確保を防ぎ、実機報告値 (5000B) に余裕を持たせた上限とする。
+ */
+export const MAX_DIAL_CHUNK_BYTES = 16 * 1024;
+
 /** Fallback target canvas width/height (px) for the BG02 circular display. */
 export const DEFAULT_DISPLAY_SIZE_PX = 240;
+
+/**
+ * Minimum valid display dimension (px) accepted from `0x20/0x02` `ClockDialInfo`.
+ *
+ * // 意図: 0 以下や極端に小さい破損値でのキャンバス描画・誤送信を拒否する。
+ */
+export const MIN_DIAL_DIMENSION_PX = 16;
+
+/**
+ * Maximum valid display dimension (px) accepted from `0x20/0x02` `ClockDialInfo`.
+ *
+ * // 意図: 悪意ある/破損した BLE 周辺機器が int16 上限付近の巨大寸法 (例: 32767×32767) を返して
+ * //       Canvas 確保でブラウザタブをクラッシュさせる自己 DoS を防ぐ。
+ */
+export const MAX_DIAL_DIMENSION_PX = 1024;
+
+/**
+ * Default advertised GAP device name prefixes matched when `acceptAllDevices` is disabled.
+ *
+ * // 意図: 実機 BG02 は Scan Response で `"BG02"` を広告し (docs/PROTOCOL.md)、付属説明書では `"BING"` 系も記載されている。
+ * //       Vendor Service UUID (7e400001) 非広告の個体でも既定フィルタで検出でき、かつ無関係な周辺 BLE 機器を一覧から除外する。
+ */
+export const DEFAULT_BLE_NAME_PREFIXES: ReadonlyArray<string> = ["BG02", "BING"];
 
 /**
  * Recommended maximum JPEG payload size (15 KiB) balancing fast BLE throughput and visual clarity.

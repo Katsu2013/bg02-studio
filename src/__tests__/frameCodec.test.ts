@@ -168,4 +168,50 @@ describe("frameCodec", () => {
     expect(parseFreeStorageBytes(buf)).toBe(356352);
     expect(parseFreeStorageBytes(new Uint8Array(4))).toBeNull();
   });
+
+  it("rejects out-of-range ClockDialInfo dimensions and chunk lengths", () => {
+    const makeDialPayload = (width: number, height: number, pkgLen: number): Uint8Array => {
+      const mch = new TextEncoder().encode("K66");
+      const main = new TextEncoder().encode("LJ733");
+      const cust = new TextEncoder().encode("JQ001");
+      return new Uint8Array([
+        1,
+        0,
+        (width >> 8) & 0xff,
+        width & 0xff,
+        (height >> 8) & 0xff,
+        height & 0xff,
+        mch.length,
+        ...mch,
+        main.length,
+        ...main,
+        7,
+        4,
+        0x01,
+        0x01,
+        0x00,
+        cust.length,
+        ...cust,
+        0,
+        0x00,
+        0x09,
+        (pkgLen >> 8) & 0xff,
+        pkgLen & 0xff,
+      ]);
+    };
+
+    // Malicious huge int16 dimensions (32767x32767) and tiny/negative dimensions must throw
+    expect(() => parseClockDialInfo(makeDialPayload(32767, 32767, 5000))).toThrow(/dimensions out of supported range/i);
+    expect(() => parseClockDialInfo(makeDialPayload(2048, 240, 5000))).toThrow(/dimensions out of supported range/i);
+    expect(() => parseClockDialInfo(makeDialPayload(8, 240, 5000))).toThrow(/dimensions out of supported range/i);
+    expect(() => parseClockDialInfo(makeDialPayload(0, 0, 5000))).toThrow(/dimensions out of supported range/i);
+
+    // Out-of-range non-zero chunk sizes must throw, while 0 falls back to default (5000)
+    expect(() => parseClockDialInfo(makeDialPayload(240, 240, 65535))).toThrow(/chunk length out of supported range/i);
+    expect(() => parseClockDialInfo(makeDialPayload(240, 240, 16))).toThrow(/chunk length out of supported range/i);
+    expect(parseClockDialInfo(makeDialPayload(240, 240, 0)).watchThemeShortPkgLength).toBe(5000);
+
+    // encodeCmdPayload rejects payloads overflowing uint16 lengthField
+    expect(() => encodeCmdPayload(0x1f, 0x01, new Uint8Array(65531))).toThrow(RangeError);
+  });
 });

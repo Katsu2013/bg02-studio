@@ -71,6 +71,8 @@ Due to Web Bluetooth API and device firmware constraints, the following are not 
 
 ## Development, Testing & GitHub Pages Deployment
 
+- **Required Node.js version**: Node.js `22.12+` or `24+` (declared in `package.json` `engines`).
+
 ```bash
 npm install
 npm run dev       # Local Vite dev server
@@ -80,11 +82,11 @@ npm run build     # Type-check + production build (dist/) + generate dist/sw.js
 npm run docs      # Validate & generate TypeDoc API reference
 ```
 
-- Configured with relative paths (`base: './'`) so `dist/` works both locally and under GitHub Pages subpaths (`https://<user>.github.io/<repo>/`), with an automated workflow in `.github/workflows/deploy.yml` and strict self-only CSP injected into production builds.
+- Configured with relative paths (`base: './'`) so `dist/` works both locally and under GitHub Pages subpaths (`https://<user>.github.io/<repo>/`), with automated PR/push verification (unit tests, build, TypeDoc, and Playwright smoke test) in `.github/workflows/ci.yml`, Pages deployment in `.github/workflows/deploy.yml`, and strict self-only CSP injected into production builds.
 
 ---
 
 ## Disclaimer & License
 
 - Unofficial community tool created from protocol analysis and hardware testing; not affiliated with the device manufacturer. No vendor binaries or APK assets are included.
-- Use at your own risk. Licensed under the [MIT License](./LICENSE).
+- Use at your own risk. Source code, documentation text, and project-created assets are licensed under the [MIT License](./LICENSE). Third-party materials such as photographed manufacturer manual pages are excluded from the MIT License; see [NOTICE.md](./NOTICE.md) for the exact scope.

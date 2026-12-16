@@ -648,6 +648,24 @@ describe("P1/P2 verification on simulated 2-device BG02 environment", () => {
         draftGeneration: 1,
       })
     ).toEqual({ allowed: false, reason: "unverified_device" });
+
+    // Case 4: Out-of-range dimensions or chunk size rejected before Start
+    const hugeDimsMeta: ConnectedDeviceMetadata = {
+      ...okMeta,
+      dialInfo: makeDialInfo({ width: 32767, height: 32767 }),
+    };
+    expect(assessDeviceUploadSupport(hugeDimsMeta)).toEqual({
+      supported: false,
+      reason: "invalid_dimensions",
+    });
+    const hugeChunkMeta: ConnectedDeviceMetadata = {
+      ...okMeta,
+      dialInfo: makeDialInfo({ watchThemeShortPkgLength: 65535 }),
+    };
+    expect(assessDeviceUploadSupport(hugeChunkMeta)).toEqual({
+      supported: false,
+      reason: "invalid_dimensions",
+    });
   });
 
   it("P2: verifies immutable FrozenUploadSession, scoped SW cache checks, and deleted tombstone exclusion", async () => {

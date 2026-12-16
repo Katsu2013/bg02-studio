@@ -82,6 +82,8 @@ Web Bluetooth API および端末側ファームウェア・OS 仕様上、以�
 
 ## 開発・ビルド・GitHub Pages デプロイ
 
+- **必要 Node.js バージョン**: Node.js `22.12+` または `24+`（`package.json` の `engines` で宣言）
+
 ```bash
 npm install
 npm run dev       # ローカル開発サーバー
@@ -91,7 +93,7 @@ npm run build     # TypeScript 型チェック + 本番ビルド (dist/) + dist/
 npm run docs      # TypeDoc API ドキュメント検証・生成
 ```
 
-- GitHub Pages 公開時は相対パスベース（`base: './'`）で静的ファイル一式（`dist/`）を配信します（`.github/workflows/deploy.yml` 同梱）。
+- GitHub Pages 公開時は相対パスベース（`base: './'`）で静的ファイル一式（`dist/`）を配信します（`.github/workflows/deploy.yml` 同梱）。PR / `main` push 向けの型検査・単体テスト・ビルド・TypeDoc・ブラウザスモーク検証は `.github/workflows/ci.yml` で自動実行されます。
 - 本番ビルド時に生成される `dist/index.html` には外部通信を禁止する厳格な `Content-Security-Policy` メタタグが自動付与されます。
 - ビルド後に `node tests/browser-smoke.mjs` を実行すると、Playwrightで接続、編集、送信までを確認できます。別途用意したPlaywrightとChromeは `PLAYWRIGHT_MODULE` と `CHROME_EXECUTABLE` で指定できます。
 
@@ -101,4 +103,4 @@ npm run docs      # TypeDoc API ドキュメント検証・生成
 
 - 本プロジェクトは実機および公開情報の解析に基づく非公式ツールであり、メーカーとは一切関係ありません。
 - すべての操作は自己責任でご利用ください。解析元のメーカー製 APK・バイナリ資産は一切同梱していません。
-- Licensed under the [MIT License](./LICENSE).
+- ソースコード・ドキュメント本文・自作アセットは [MIT License](./LICENSE) の下で公開しています。付属説明書写真などの第三者権利物は MIT ライセンスの適用対象外です（詳細は [NOTICE.md](./NOTICE.md) を参照してください）。

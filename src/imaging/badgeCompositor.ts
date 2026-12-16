@@ -33,6 +33,92 @@ export const MIN_RELATIVE_SCALE = 0.25;
 /** Maximum allowed user relative zoom multiplier in the editor UI. */
 export const MAX_RELATIVE_SCALE = 5.0;
 
+/**
+ * Maximum accepted input image file size in bytes (20 MiB).
+ *
+ * // 意図: 巨大な画像ファイルの読み込みによるメモリ枯渇・タブクラッシュ（自己 DoS）をデコード前に防ぐ。
+ */
+export const MAX_INPUT_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Maximum accepted source image width or height in pixels (8192 px).
+ *
+ * // 意図: 高圧縮された極大寸法画像（Image Bomb）による Canvas / デコーダのメモリ消費爆発を防ぐ。
+ */
+export const MAX_INPUT_IMAGE_DIMENSION_PX = 8192;
+
+/**
+ * Maximum accepted total source image pixel area (40 megapixels).
+ *
+ * // 意図: 8192×8192 (約 67MP) のような極端な正方形高画素画像でも 40MP 上限で安全に制限する。
+ */
+export const MAX_INPUT_IMAGE_PIXELS = 40_000_000;
+
+/** Machine-readable reason why a user-selected image file was rejected before compositing. */
+export type ImageInputLimitErrorCode = "empty_file" | "file_too_large" | "dimensions_too_large";
+
+/**
+ * Error thrown when a local image file exceeds safe size or pixel dimension bounds.
+ */
+export class ImageInputLimitError extends Error {
+  /** Machine-readable limit violation category for localized UI messaging. */
+  public readonly code: ImageInputLimitErrorCode;
+
+  /**
+   * Constructs a new {@link ImageInputLimitError}.
+   *
+   * @param code - Specific input limit exceeded.
+   * @param message - Diagnostic detail string.
+   */
+  public constructor(code: ImageInputLimitErrorCode, message: string) {
+    super(message);
+    this.name = "ImageInputLimitError";
+    this.code = code;
+  }
+}
+
+/**
+ * Validates that a local image file's byte size is non-empty and within {@link MAX_INPUT_IMAGE_BYTES}.
+ *
+ * @param byteSize - File byte size reported by `File.size`.
+ * @throws {ImageInputLimitError} When `byteSize` is zero, non-finite, or exceeds {@link MAX_INPUT_IMAGE_BYTES}.
+ */
+export function validateInputImageFileSize(byteSize: number): void {
+  if (!Number.isFinite(byteSize) || byteSize <= 0) {
+    throw new ImageInputLimitError("empty_file", `Input image file is empty (${byteSize}B)`);
+  }
+  if (byteSize > MAX_INPUT_IMAGE_BYTES) {
+    throw new ImageInputLimitError(
+      "file_too_large",
+      `Input image file too large: ${byteSize}B (max ${MAX_INPUT_IMAGE_BYTES}B)`
+    );
+  }
+}
+
+/**
+ * Validates that decoded source image pixel dimensions are positive and within safe memory limits.
+ *
+ * @param width - Decoded natural pixel width.
+ * @param height - Decoded natural pixel height.
+ * @throws {ImageInputLimitError} When either edge exceeds {@link MAX_INPUT_IMAGE_DIMENSION_PX} or total pixels exceed {@link MAX_INPUT_IMAGE_PIXELS}.
+ */
+export function validateInputImageDimensions(width: number, height: number): void {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width > MAX_INPUT_IMAGE_DIMENSION_PX ||
+    height > MAX_INPUT_IMAGE_DIMENSION_PX ||
+    width * height > MAX_INPUT_IMAGE_PIXELS
+  ) {
+    throw new ImageInputLimitError(
+      "dimensions_too_large",
+      `Input image dimensions out of supported range: ${width}x${height} (max ${MAX_INPUT_IMAGE_DIMENSION_PX}px, ${MAX_INPUT_IMAGE_PIXELS}px^2)`
+    );
+  }
+}
+
 /** Curated safe font stacks offered in the optional text overlay selector. */
 export const AVAILABLE_FONT_FAMILIES: ReadonlyArray<{
   /** CSS font-family value applied to Canvas 2D context. */
@@ -186,14 +272,27 @@ export function computeContainRelativeScale(
  *
  * @param file - Image file selected via `<input type="file">` or drag-and-drop.
  * @returns Loaded `HTMLImageElement` ready for Canvas 2D drawing.
- * @throws {Error} When the file cannot be decoded as a browser-supported image.
+ * @throws {ImageInputLimitError | Error} When the file exceeds size/dimension bounds or cannot be decoded as an image.
  */
 export function loadLocalImageFile(file: File): Promise<HTMLImageElement> {
   return new Promise<HTMLImageElement>((resolve, reject) => {
+    try {
+      validateInputImageFileSize(file.size);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
+      try {
+        validateInputImageDimensions(img.naturalWidth, img.naturalHeight);
+      } catch (err) {
+        reject(err);
+        return;
+      }
       resolve(img);
     };
     img.onerror = () => {

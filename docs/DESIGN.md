@@ -1,6 +1,6 @@
 # BG02 Studio 詳細設計書 (Architecture & Implementation Design)
 
-本書は、[`bg02-studio/`](file:///c:/Users/katsu/Documents/Antigravity/BG02/bg02-studio/README.md) に構築する TypeScript 製・マルチリンガル対応 PWA の設計仕様書です。  
+本書は、[`bg02-studio/`](../README.md) に構築する TypeScript 製・マルチリンガル対応 PWA の設計仕様書です。  
 実装着手前に確定した方針と、相談・確認したうえで着手する設計詳細を定義します。
 
 ---
@@ -26,26 +26,40 @@
 ```text
 bg02-studio/
 ├── LICENSE
+├── NOTICE.md                  # ライセンス適用範囲・第三者権利物（説明書写真等）の切り分け明記
 ├── README.md
+├── README.en.md
 ├── .gitignore
+├── .github/
+│   ├── dependabot.yml         # Actions / npm 依存の週次自動更新
+│   └── workflows/
+│       ├── ci.yml             # PR / push 向け型検査・単体テスト・ビルド・TypeDoc・ブラウザスモーク
+│       └── deploy.yml         # main push 向け GitHub Pages ビルド＆デプロイ
 ├── package.json
+├── package-lock.json
 ├── tsconfig.json
 ├── typedoc.json
 ├── vite.config.ts             # Vite ビルド + 軽量 sw.js 自動生成 + 本番 CSP 注入プラグイン
 ├── index.html
 ├── public/
 │   ├── manifest.webmanifest
+│   ├── sample-fuji.jpg        # 同梱サンプル画像
 │   └── icons/
 │       ├── icon-192.png
-│       └── icon-512.png
+│       ├── icon-512.png
+│       └── studio.svg
 ├── docs/
 │   ├── BACKGROUND.md
 │   ├── PROTOCOL.md
-│   └── DESIGN.md
+│   ├── HARDWARE.md
+│   ├── DESIGN.md
+│   └── hardware-assets/       # 実機分解写真（MIT）および付属説明書写真（MIT 対象外・NOTICE.md 参照）
+├── tests/
+│   └── browser-smoke.mjs      # Playwright ブラウザ結合スモークテスト
 └── src/
     ├── main.ts                # エントリポイント・DI・ライフサイクル初期化
     ├── constants/
-    │   └── ble.ts             # UUID / チャンク長 / タイムアウト等の定数定義
+    │   └── ble.ts             # UUID / チャンク長・寸法上下限 / タイムアウト等の定数定義
     ├── ble/
     │   ├── webBluetooth.types.ts # Web Bluetooth API 最小型定義
     │   ├── types.ts           # 端末情報・転送進捗・ログ等の型定義
@@ -55,7 +69,7 @@ bg02-studio/
     ├── imaging/
     │   ├── types.ts           # Transform (x, y, scale, rotation), TextOverlay, OutputResult
     │   ├── jpegInspector.ts   # JPEG SOI / SOF0 / SOF2 解析純粋関数
-    │   └── badgeCompositor.ts # 240×240 円形位置合わせ描画 + 任意文字合成 + JPEG 圧縮エンジン
+    │   └── badgeCompositor.ts # 240×240 円形位置合わせ描画 + 任意文字合成 + 入力上限検証 + JPEG 圧縮エンジン
     ├── i18n/
     │   ├── types.ts           # TranslationSchema 型定義
     │   ├── ja.ts              # 日本語辞書
@@ -68,6 +82,7 @@ bg02-studio/
     │   └── sendSession.ts     # 送信先分離・送信前安全ゲート(evaluateUploadGate)・履歴復元
     ├── ui/
     │   ├── styles.css         # 無地ソリッド面基調・ライト/ダーク両対応 (light-dark() / forced-colors)
+    │   ├── home.css           # ホーム画面専用スタイル
     │   ├── icons.ts           # DOM API (`createElementNS`) によるゼロ依存インライン SVG アイコン群
     │   ├── domHelpers.ts      # 安全な DOM 構築 / XSS 回避（textContent 原則・アイコン付きボタン）
     │   ├── badgeStatusHelper.ts # バッジ状態・電池表記（前回取得/未確認）・円形サムネイル共通関数
@@ -80,6 +95,7 @@ bg02-studio/
     │   ├── deviceDetailPanel.ts # 画面5 バッジ詳細（名前変更・削除確認・解除手順・診断アコーディオン）
     │   └── logPanel.ts        # 通信ログ表示・コピー・クリア機能
     └── __tests__/
+        ├── appFlow5Screens.test.ts
         ├── badgeCompositor.test.ts
         ├── bg02Client.test.ts
         ├── deviceRegistry.test.ts
@@ -87,6 +103,7 @@ bg02-studio/
         ├── i18n.test.ts
         ├── jpegInspector.test.ts
         ├── p1SecurityAndRaces.test.ts
+        ├── reviewRemediations.test.ts
         ├── screenRouter.test.ts
         └── writeQueue.test.ts
 ```
@@ -181,8 +198,8 @@ flowchart LR
   - 円形位置合わせエディタ（移動・ズーム・回転・背景色）＋ 任意テキスト合成
   - Baseline JPEG 生成・サイズ確認・`SOF0` 検証・`WatchTheme3` 転送
   - 日本語 / 英語切り替え・PWA マニフェスト / オフラインキャッシュ / 通信ログ
-- **フェーズ 1 対象外（別タスクで [`web/`](file:///c:/Users/katsu/Documents/Antigravity/BG02/web/index.html) にて実機検証後に判断）**:
-  - 端末内リスト取得 (`0x20/0x03`)、動画/GIF (`fileType=1` MJPEG-AVI)、時刻同期 (`0x12/0x04`)、端末を探す (`0x12/0x0B`)
+- **フェーズ 1 対象外（実機検証結果を踏まえ今後の拡張候補として検討）**:
+  - 端末内リスト取得（`0x20/0x03` / `0x20/0x05`）、動画/GIF（`fileType=1` MJPEG-AVI）、時刻同期（`0x12/0x01`）、端末を探す（`0x12/0x0B`）（※時刻同期やスロット一覧取得の BLE 実測結果は [`docs/PROTOCOL.md`](./PROTOCOL.md) 参照）
 
 ---
 

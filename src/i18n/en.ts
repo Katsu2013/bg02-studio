@@ -46,10 +46,19 @@ export const enDictionary: TranslationSchema = {
     statusDisconnectedNamed: "{name} (not connected)",
     btnRetryConnect: "Retry",
     btnReselectBluetooth: "Reselect via Bluetooth",
+    btnSearchAllBle: "Can't find it? Show all Bluetooth devices",
     imageLoadErrorKeepDraft:
       "Could not open that image file. Your current draft was kept intact — please pick another image.",
     imageLoadErrorEmpty:
       "Could not load that image. Please select a valid JPEG, PNG, or WebP photo.",
+    imageFileTooLargeKeepDraft:
+      "That image file is too large (max {maxMb} MB). Your current draft was kept intact — please choose a smaller file.",
+    imageFileTooLargeEmpty:
+      "That image file is too large (max {maxMb} MB). Please choose a smaller image file.",
+    imageDimensionsTooLargeKeepDraft:
+      "That image's resolution is too large (max {maxPx} px per side). Your current draft was kept intact — please choose a smaller image.",
+    imageDimensionsTooLargeEmpty:
+      "That image's resolution is too large (max {maxPx} px per side). Please choose a smaller image.",
   },
   editor: {
     screenTitle: "Adjust photo",

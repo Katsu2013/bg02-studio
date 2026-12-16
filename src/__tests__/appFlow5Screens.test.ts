@@ -91,6 +91,8 @@ describe("BG02 Studio 5-screen architecture & multi-badge safety", () => {
     expect(store.snapshot.activeScreen).toBe("home");
     expect(store.snapshot.selectedSendTargetId).toBeNull();
     expect(store.snapshot.draftGeneration).toBe(0);
+    expect(store.snapshot.acceptAllDevices).toBe(false);
+    expect(store.snapshot.pickerCancelledWithFilter).toBe(false);
 
     // User creates text-only draft in Screen 2 ("editor")
     store.patchState({ activeScreen: "editor" });

@@ -27,27 +27,27 @@
 Windows ネイティブ WinRT BLE 経由で実機 `BG02` の全 GATT テーブル・アドバタイズ・MTU・`0x2A19` 充電前後挙動・`0xAE00`（JieLi RCSP）を実測した結果は以下の通りです（ハードウェア構成との対応は [docs/HARDWARE.md](./HARDWARE.md) 参照）。
 
 ### アドバタイズ & MTU / 分割特性
-- **Manufacturer Specific Data (`0xFF`)**: Company ID `0xAA01`（先頭 6B = デバイス MAC アドレス + 後半 6B = ベンダー識別子 `52 8c 36 00 03 dd`）
+- **Manufacturer Specific Data (`0xFF`)**: Company ID `0xAA01`、続く先頭 6B はデバイス MAC アドレス。後半 6B は初回 `52 8c 36 00 03 dd`、追試 `52 8c c8 00 03 dd`。変動バイトを含むため、固定の機種識別子として扱うには追加検証が必要。
 - **Scan Response**: Flags `0x0a`、Complete Local Name `"BG02\0"`（末尾 NUL 付き 5B）
-- **ATT MTU & Notify 分割**: Windows とのネゴシエーション MTU は **`517 bytes`** に到達するが、端末側 `7e400003` からの Notify 応答（例：`0x20/0x05` 160B）は **`40 bytes × 4`** に分割送信される。
+- **ATT MTU & Notify 分割**: Windows の ATT MTU は接続前 `23`、接続後 **`517 bytes`**。`0x20/0x05` の応答（フレーム全長 160B）は `7e400003` から **`40 bytes × 4`** で受信した。40B はこの応答での分割長であり、他の応答やホスト側 Write の上限は未測定。
 
 ### 公開 GATT サービス全 9 種（24 キャラクタリスティック）
 | Service UUID | 系統・役割 | 主な実測結果 |
 | :--- | :--- | :--- |
 | `0x1800` | Generic Access | `0x2A00` (`Read, Write`): `"BG02"` |
-| `0xAE00` | **JieLi RCSP / OTA** | `0xAE01` (`WriteWithoutResponse`), `0xAE02` (`Notify`)。未認証の標準 RCSP 読み出し（`0x03` / `0xD4` / `0xE1`）はすべて無応答（認証ゲート保護あり） |
+| `0xAE00` | **JieLi RCSP / OTA 系** | `0xAE01` (`WriteWithoutResponse`), `0xAE02` (`Notify`)。既報の RCSP 読み出しは無応答で、原因や端末側の認証要件は未確認 |
 | `0x180A` | Device Information | `0x2A29`: `LJ733_V1_BadgeOK`, `0x2A25`(Serial): `LJ`, `0x2A26`(FW): `V35922`, `0x2A27`(HW): `LJ733_MB_V1.5`, `0x2A28`(SW): `11111011010001100001001000004304`, `0x2A2A`(IEEE Cert): `LJ733_V1_BadgeOK`（`2A24`/`2A23`/`2A50` は 0B） |
 | `0x180D` | Heart Rate *(スタブ)* | `0x2A38`, `0x2A37`: いずれも 0B（スマートウォッチ共通 FW の名残） |
 | `0x180F` | Battery Service | `0x2A19` (`Read, Notify`): **2 バイト値**（例：`1b 00`=27%、`21 00`=33%、`1f 00`=31%） |
 | `0x3802` | Alipay Wearable *(スタブ)* | `0x4A02`: 0B・パッシブ無応答 |
 | `7e400001-...` | **`mywatchsdklib` 主制御** | `7e400002` (TX), `7e400003` (RX Notify), `7e400004` (`Read, WriteWithoutResponse, Notify`, Read は 0B) |
-| `0xFEE7` | WeChat AirSync *(スタブ)* | `0xFEC7`/`0xFEC8`/`0xFEC9`: 0B |
+| `0xFEE7` | WeChat AirSync *(スタブ)* | `0xFEC7` (`Write`), `0xFEC8` (`Indicate`), `0xFEC9` (`Read`、0B) |
 | `0xAA00` | ベンダー独自サービス | `0xAA01`/`0xAA02`: パッシブ購読では無応答 |
 
 ### `0x2A19`（Battery Level）充電中 vs 抜線後の検証
 - **充電中**: `1b 00`（27%）→ 約 9 分後 `21 00`（33%）
 - **ケーブル抜線直後**: `1f 00`（31%）
-- **結論**: 2 バイト目は充電中・非充電中とも常に `0x00` 固定であり、`0x2A19` 単体では充電状態を判別できない。公式 APK（`Lqm2` / `bluetooth/c`）にも充電中フラグ専用の読み取りコマンドは存在せず、充電中の検知は転送開始時エラーコード `4`（`deviceCharging`）でのみ行われる。
+- **追試**: `64 00`（100%）。過去の充電中・抜線直後と今回の測定で第 2 バイトはすべて `0x00`。この値による充電状態の判定は今回のデータからは確立できない。Studio が扱う充電中の判定は転送開始時の応答コード `4`（`deviceCharging`）。
 
 ---
 
@@ -78,11 +78,12 @@ Windows ネイティブ WinRT BLE 経由で実機 `BG02` の全 GATT テーブ�
 | ペアリング / 接続確立 | `CD 00 06 12 01 0A 00 01 02` | `DC` ACK | 即時 ACK 返却（約 71ms） |
 | **システム時刻同期 (`Lqm2.G`)** | `CD 00 09 12 01 01 00 04 <u32be>` | `DC` ACK (`dc 00 05 12 01 00 0c 01`) | `((year-2000)<<26) \| (month<<22) \| (day<<17) \| (hour<<12) \| (minute<<6) \| second`。実機本体時計への即時反映を確認済 |
 | 文字盤 / 画面情報取得 | `CD 00 05 20 01 02 00 00` | `cmd=0x20, sub=0x02` | `240×240`, `round`, `algorithm=4 (JPEG)`, `pkg=5000B` |
-| 保存済みスロット一覧 | `CD 00 05 20 01 03 00 00` | `cmd=0x20, sub=0x03` (8B/件) | `#0: watchId=5538, flags=0x0F, size=32768B (32 KiB)` |
-| 空きストレージ取得 | `CD 00 05 20 01 04 00 00` | `cmd=0x20, sub=0x04` (uint64 BE) | `258048 bytes`（252 KiB / 使用中 32 KiB と合わせ計 284 KiB） |
+| 保存済みスロット一覧 | `CD 00 05 20 01 03 00 00` | `cmd=0x20, sub=0x03` (8B/件) | `#0: watchId=5538, flags=0x0F`。報告サイズは初回 `32768B`、追試 `28672B` |
+| 空きストレージ取得 | `CD 00 05 20 01 04 00 00` | `cmd=0x20, sub=0x04` (uint64 BE) | `258048 bytes`（252 KiB）。文字盤の報告サイズとの合計は測定間で変動 |
 | 全スロット管理表 | `CD 00 05 20 01 05 00 00` | `cmd=0x20, sub=0x05` (152B) | ヘッダ 2B (`01 08`) + **5B × 30 スロット固定表**（`#0`=`watchId 5538`, `#1..#29`=空 `00 00 00 00 04`） |
-| テーマ構成情報 | `CD 00 05 20 01 07 00 00` | `cmd=0x20, sub=0x07` (4B) | `00 00 00 00`（純画像バッジ構成） |
+| テーマ構成情報 | `CD 00 05 20 01 07 00 00` | `cmd=0x20, sub=0x07` (4B) | 初回 `00 00 00 00`、追試 `02 00 00 00`。公式 SDK のテーマ構成パーサが参照する最低 8B に達せず、4B 応答の意味は未特定 |
 | 各種設定・端末情報取得 (`0x1A`) | `CD 00 05 1A 01 <subCmd> 00 00` | `cmd=0x1A, sub=<subCmd>` | `0x06`(スイッチ/言語 8B), `0x0A`(MAC 6B), `0x0C`(BT名 `"BG02"`), `0x0D`(連絡先上限 30), `0x15`(製品情報 `"JQ001"`/`"K66"` 32B) で応答確認 |
+| 端末の能力ビット | `CD 00 05 1A 01 1C 00 00` | `cmd=0x1A, sub=0x1C` (6B) | `01 20 00 00 00 01`。APK はバイト 0 を版 `1`、バイト 2〜5 を BE マスク `1` として解析。bit 0 はアプリのリモート撮影プレビュー一時停止フラグ |
 | 画像転送開始 (`WatchTheme3`) | `cmd=0x1F, sub=0x02` (17B) | `cmd=0x20, sub=0x01` (`code=1000`) | 下記参照 |
 | 画像データチャンク | `cmd=0x1F, sub=0x01` | `cmd=0x20, sub=0x01` (`code=1000+seq`) | 1-based シーケンス |
 | 画像転送完了 | `cmd=0x1F, sub=0x03` (4B) | `cmd=0x20, sub=0x01` (`code=2`) | `code=2` で完了 |

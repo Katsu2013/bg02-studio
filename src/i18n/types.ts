@@ -85,10 +85,20 @@ export interface HomeTranslations {
   readonly btnRetryConnect: string;
   /** Recovery button reopening Bluetooth picker from Home connection failure card. */
   readonly btnReselectBluetooth: string;
+  /** One-shot fallback button opening an unfiltered BLE picker when the badge was not listed. */
+  readonly btnSearchAllBle: string;
   /** Error alert shown when decoding a chosen file fails while an existing draft is kept intact. */
   readonly imageLoadErrorKeepDraft: string;
   /** Error alert shown when decoding a chosen file fails with no prior draft loaded. */
   readonly imageLoadErrorEmpty: string;
+  /** Error alert shown when a chosen image exceeds max byte size while keeping an existing draft (`{maxMb}`). */
+  readonly imageFileTooLargeKeepDraft: string;
+  /** Error alert shown when a chosen image exceeds max byte size with no prior draft (`{maxMb}`). */
+  readonly imageFileTooLargeEmpty: string;
+  /** Error alert shown when a chosen image exceeds max pixel dimensions while keeping an existing draft (`{maxPx}`). */
+  readonly imageDimensionsTooLargeKeepDraft: string;
+  /** Error alert shown when a chosen image exceeds max pixel dimensions with no prior draft (`{maxPx}`). */
+  readonly imageDimensionsTooLargeEmpty: string;
 }
 
 /** Screen 2: Adjust & Crop Photo strings (`activeScreen === "editor"`). */

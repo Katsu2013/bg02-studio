@@ -23,6 +23,8 @@ export interface HomePanelHandlers {
   readonly onCreateTextOnly: () => void;
   /** Opens the Bluetooth chooser. */
   readonly onConnectBadge: () => void;
+  /** Opens the unfiltered Bluetooth chooser as a fallback when a badge was not listed. */
+  readonly onConnectBadgeAcceptAll: () => void;
   /** Tries the given saved badge. */
   readonly onReconnectLast: (deviceId: string) => void;
   /** Retries the failed connection through the controller’s recovery path. */
@@ -86,6 +88,8 @@ export class HomePanel {
   private readonly setupCopy = createEl("p", { className: "home-description", attrs: { role: "status" } });
   /** Prominent connect/recovery control on the setup screen. */
   private readonly setupConnect: IconButtonHandle;
+  /** One-shot fallback opening an unfiltered chooser after a filtered chooser cancel. */
+  private readonly searchAllBle: HTMLButtonElement;
   /** Opens photo tools without a Bluetooth session. */
   private readonly offline: HTMLButtonElement;
   /** Panel with creation and draft actions. */
@@ -124,6 +128,9 @@ export class HomePanel {
     const h = initialDict.home;
     this.setupConnect = createIconButton("btn btn-primary home-setup-connect", "bluetooth", h.btnConnectBadge, 18);
     this.setupConnect.button.addEventListener("click", () => this.connectionAction());
+    this.searchAllBle = createButton("btn home-link home-small-link", h.btnSearchAllBle);
+    this.searchAllBle.hidden = true;
+    this.searchAllBle.addEventListener("click", handlers.onConnectBadgeAcceptAll);
     this.offline = createButton("btn home-link", h.btnOffline);
     this.offline.addEventListener("click", () => {
       if (!this.rendered) return;
@@ -135,6 +142,7 @@ export class HomePanel {
     this.setup = createEl("div", {}, [
       this.setupCopy,
       createEl("div", { className: "home-actions" }, [this.setupConnect.button]),
+      this.searchAllBle,
       this.offline,
     ]);
 
@@ -206,6 +214,9 @@ export class HomePanel {
     this.setupConnect.button.classList.toggle("btn-primary", !link.recovering);
     this.setupConnect.button.classList.toggle("btn-secondary", link.recovering);
     this.connectionAction = link.action;
+    this.searchAllBle.textContent = h.btnSearchAllBle;
+    this.searchAllBle.hidden =
+      !state.pickerCancelledWithFilter || state.acceptAllDevices || link.busy || link.recovering;
     this.offline.textContent = h.btnOffline;
     this.createCopy.textContent = h.lead;
     this.photo.labelEl.textContent = h.btnPickPhoto;

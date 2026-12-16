@@ -13,7 +13,11 @@ import {
   BLE_SUB_CMD,
   DEFAULT_DIAL_CHUNK_BYTES,
   FRAME_START_BYTE,
+  MAX_DIAL_CHUNK_BYTES,
+  MAX_DIAL_DIMENSION_PX,
   MAX_RX_FRAME_BYTES,
+  MIN_DIAL_CHUNK_BYTES,
+  MIN_DIAL_DIMENSION_PX,
   PAIR_HANDSHAKE_VALUE,
 } from "../constants/ble";
 import type {
@@ -25,6 +29,38 @@ import type {
 
 /** Shared stateless UTF-8 decoder for ASCII/UTF-8 model and customer strings inside payloads. */
 const utf8Decoder = new TextDecoder();
+
+/**
+ * Validates that display pixel dimensions fall within the safe BLE wearable canvas bounds.
+ *
+ * @param width - Reported display width in pixels.
+ * @param height - Reported display height in pixels.
+ * @returns `true` when both values are integers within `[MIN_DIAL_DIMENSION_PX, MAX_DIAL_DIMENSION_PX]`.
+ */
+export function isValidDialDimensions(width: number, height: number): boolean {
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    width >= MIN_DIAL_DIMENSION_PX &&
+    width <= MAX_DIAL_DIMENSION_PX &&
+    height >= MIN_DIAL_DIMENSION_PX &&
+    height <= MAX_DIAL_DIMENSION_PX
+  );
+}
+
+/**
+ * Validates that a WatchTheme3 chunk size falls within safe framing and transfer bounds.
+ *
+ * @param chunkLength - Reported or requested chunk length in bytes.
+ * @returns `true` when `chunkLength` is an integer within `[MIN_DIAL_CHUNK_BYTES, MAX_DIAL_CHUNK_BYTES]`.
+ */
+export function isValidDialChunkLength(chunkLength: number): boolean {
+  return (
+    Number.isInteger(chunkLength) &&
+    chunkLength >= MIN_DIAL_CHUNK_BYTES &&
+    chunkLength <= MAX_DIAL_CHUNK_BYTES
+  );
+}
 
 /**
  * Computes the unsigned 32-bit modular byte sum (`sum(bytes) mod 2^32`).
@@ -116,9 +152,13 @@ export function encodeCmdByte(cmdId: number, subCmd: number, value: number): Uin
  * @param subCmd - Sub-command identifier (`frame[5]`).
  * @param payload - Payload bytes appended at offset `8`.
  * @returns Complete framed command ready for GATT 20B segmentation.
+ * @throws {RangeError} When `payload.length + 5` exceeds the 16-bit frame length field (`0xFFFF`).
  */
 export function encodeCmdPayload(cmdId: number, subCmd: number, payload: Uint8Array): Uint8Array {
   const lengthField = payload.length + 5;
+  if (lengthField > 0xffff) {
+    throw new RangeError(`Command payload too large for 16-bit frame length: ${payload.length}B`);
+  }
   const out = new Uint8Array(8 + payload.length);
   const dv = new DataView(out.buffer);
   out[0] = FRAME_START_BYTE;
@@ -346,6 +386,11 @@ export function parseClockDialInfo(payload: Uint8Array): ClockDialInfo {
   const grade = dv.getInt8(1);
   const width = dv.getInt16(2, false);
   const height = dv.getInt16(4, false);
+  if (!isValidDialDimensions(width, height)) {
+    throw new Error(
+      `ClockDialInfo dimensions out of supported range: ${width}x${height} (allowed ${MIN_DIAL_DIMENSION_PX}..${MAX_DIAL_DIMENSION_PX}px)`
+    );
+  }
 
   const mchModelLen = payload[6];
   if (payload.length < 8 + mchModelLen) {
@@ -407,9 +452,23 @@ export function parseClockDialInfo(payload: Uint8Array): ClockDialInfo {
       watchThemeShortPkgLength = dv.getUint16(pos2 + 4, false);
     }
     if (payload.length >= pos2 + 10) {
-      thumbWidth = dv.getUint16(pos2 + 6, false);
-      thumbHeight = dv.getUint16(pos2 + 8, false);
+      const rawThumbW = dv.getUint16(pos2 + 6, false);
+      const rawThumbH = dv.getUint16(pos2 + 8, false);
+      if (isValidDialDimensions(rawThumbW, rawThumbH)) {
+        thumbWidth = rawThumbW;
+        thumbHeight = rawThumbH;
+      }
     }
+  }
+
+  if (
+    watchThemeShortPkgLength !== null &&
+    watchThemeShortPkgLength !== 0 &&
+    !isValidDialChunkLength(watchThemeShortPkgLength)
+  ) {
+    throw new Error(
+      `ClockDialInfo chunk length out of supported range: ${watchThemeShortPkgLength}B (allowed ${MIN_DIAL_CHUNK_BYTES}..${MAX_DIAL_CHUNK_BYTES}B)`
+    );
   }
 
   const algorithmName =

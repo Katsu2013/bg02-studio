@@ -8,6 +8,7 @@ import {
   BLE_MODULE,
   BLE_SUB_CMD,
   COMMAND_WRITE_DELAY_MS,
+  DEFAULT_BLE_NAME_PREFIXES,
   DEFAULT_DIAL_CHUNK_BYTES,
   DEFAULT_WATCH_ID,
   DIAL_CFG_MASK_BG_ONLY,
@@ -42,6 +43,7 @@ import {
   byteSum32,
   consumeNotifyChunk,
   encodeAck,
+  isValidDialChunkLength,
   parseClockDialInfo,
   parseFreeStorageBytes,
   toHexPreview,
@@ -360,7 +362,7 @@ export class Bg02Client {
   public async connect(options: ConnectOptions = {}): Promise<ConnectedDeviceMetadata> {
     const bluetooth = this.requireWebBluetooth();
     const {
-      acceptAllDevices = true,
+      acceptAllDevices = false,
       namePrefix = "",
       reuseDevice = false,
       deviceId,
@@ -405,7 +407,12 @@ export class Bg02Client {
           ? { filters: [{ namePrefix }] }
           : acceptAllDevices
             ? { acceptAllDevices: true }
-            : { filters: [{ services: [MYWATCH_SERVICE_UUID] }] }),
+            : {
+                filters: [
+                  { services: [MYWATCH_SERVICE_UUID] },
+                  ...DEFAULT_BLE_NAME_PREFIXES.map((prefix) => ({ namePrefix: prefix })),
+                ],
+              }),
       };
 
       this.logger("info", "Opening Web Bluetooth device chooser...");
@@ -837,6 +844,11 @@ export class Bg02Client {
       options.chunkSize ??
       this.lastDialInfo?.watchThemeShortPkgLength ??
       DEFAULT_DIAL_CHUNK_BYTES;
+    if (!isValidDialChunkLength(effectiveChunk)) {
+      throw new Bg02ProtocolError(
+        `Unsupported WatchTheme3 chunk length: ${effectiveChunk}B`
+      );
+    }
     const onProgress = options.onProgress ?? (() => undefined);
 
     const wrapped = wrapDialPayload(imageBytes);

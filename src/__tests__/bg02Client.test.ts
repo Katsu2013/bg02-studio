@@ -472,4 +472,52 @@ describe("Bg02Client WatchTheme3 finish recovery & error classification", () => 
     batteryChar.emitNotify(new Uint8Array([68]));
     expect(notifiedLevels).toEqual([68]);
   });
+
+  it("filters BLE device picker by default and only uses acceptAllDevices when requested", async () => {
+    const dev = new FakeDevice("dev-filter", "BG02");
+    const requestDevice = vi.fn<WebBluetoothApi["requestDevice"]>(async () => dev);
+    restoreNav = stubNavigatorBluetooth({ requestDevice });
+
+    const client = new Bg02Client();
+    await client.connect();
+    expect(requestDevice).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        filters: [
+          { services: [MYWATCH_SERVICE_UUID] },
+          { namePrefix: "BG02" },
+          { namePrefix: "BING" },
+        ],
+      })
+    );
+    expect(requestDevice.mock.calls[0][0].acceptAllDevices).toBeUndefined();
+
+    await client.connect({ acceptAllDevices: true });
+    expect(requestDevice).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        acceptAllDevices: true,
+      })
+    );
+  });
+
+  it("rejects out-of-range chunkSize in uploadDialImage before writing any frame", async () => {
+    const dev = new FakeDevice("dev-chunk-guard", "BG02");
+    restoreNav = stubNavigatorBluetooth({
+      requestDevice: vi.fn(async () => dev),
+    });
+
+    const client = new Bg02Client();
+    await client.connect();
+    const writesAfterConnect = dev.writeChar.writes.length;
+
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    await expect(client.uploadDialImage(jpeg, { chunkSize: 16 })).rejects.toBeInstanceOf(
+      Bg02ProtocolError
+    );
+    await expect(client.uploadDialImage(jpeg, { chunkSize: 65535 })).rejects.toBeInstanceOf(
+      Bg02ProtocolError
+    );
+    expect(dev.writeChar.writes.length).toBe(writesAfterConnect);
+  });
 });

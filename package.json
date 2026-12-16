@@ -5,6 +5,9 @@
   "license": "MIT",
   "author": "Katsu Yamazawa",
   "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "test": "vitest run",

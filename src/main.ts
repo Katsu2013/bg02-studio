@@ -6,7 +6,7 @@
  */
 
 import { Bg02Client } from "./ble/bg02Client";
-import { byteSum32 } from "./ble/frameCodec";
+import { byteSum32, isValidDialDimensions } from "./ble/frameCodec";
 import {
   Bg02ConnectError,
   Bg02ProtocolError,
@@ -29,7 +29,10 @@ import {
   computeContainRelativeScale,
   computeCoverScale,
   createDefaultTransform,
+  ImageInputLimitError,
   loadLocalImageFile,
+  MAX_INPUT_IMAGE_BYTES,
+  MAX_INPUT_IMAGE_DIMENSION_PX,
   renderExportComposition,
   renderPreviewWithGuides,
 } from "./imaging/badgeCompositor";
@@ -118,7 +121,7 @@ export interface Bg02StudioDeps {
 export function resolveTargetGeometry(
   dialInfo: ClockDialInfo | null | undefined
 ): BadgeTargetGeometry {
-  if (!dialInfo || dialInfo.width <= 0 || dialInfo.height <= 0) {
+  if (!dialInfo || !isValidDialDimensions(dialInfo.width, dialInfo.height)) {
     return {
       width: DEFAULT_DISPLAY_SIZE_PX,
       height: DEFAULT_DISPLAY_SIZE_PX,
@@ -327,6 +330,13 @@ export class Bg02StudioApp {
           setAsSendTarget: true,
           explicitUserAction: true,
         }),
+      onConnectBadgeAcceptAll: () =>
+        void this.handleConnect({
+          useChooser: true,
+          setAsSendTarget: true,
+          explicitUserAction: true,
+          acceptAllOverride: true,
+        }),
       onReconnectLast: (deviceId) =>
         void this.handleConnect({
           useChooser: !this.client.hasLiveDevice(deviceId),
@@ -434,6 +444,13 @@ export class Bg02StudioApp {
         });
       },
       onChooseTargetViaPicker: () => void this.handleConnectFromSendPicker(),
+      onChooseTargetAcceptAll: () =>
+        void this.handleConnect({
+          useChooser: true,
+          setAsSendTarget: true,
+          explicitUserAction: true,
+          acceptAllOverride: true,
+        }),
       onConnectSelectedTarget: () => void this.handleConnectSelectedTargetAndSend(false),
       onSendNow: () => void this.handleSendNow(),
       onRetryFrozenUpload: () => void this.handleRetryFrozenUpload(),
@@ -450,6 +467,13 @@ export class Bg02StudioApp {
           useChooser: true,
           setAsSendTarget: false,
           explicitUserAction: true,
+        }),
+      onAddBadgeAcceptAll: () =>
+        void this.handleConnect({
+          useChooser: true,
+          setAsSendTarget: false,
+          explicitUserAction: true,
+          acceptAllOverride: true,
         }),
       onRetryConnect: () => void this.handleRetryFailedConnect(false),
       onReselectBluetooth: () =>
@@ -1048,6 +1072,7 @@ export class Bg02StudioApp {
     readonly setAsSendTarget: boolean;
     readonly explicitUserAction?: boolean;
     readonly isAutoReconnectAttempt?: boolean;
+    readonly acceptAllOverride?: boolean;
   }): Promise<boolean> {
     const res = await this.handleConnectDetailed(options);
     return res.connected;
@@ -1062,6 +1087,7 @@ export class Bg02StudioApp {
     readonly setAsSendTarget: boolean;
     readonly explicitUserAction?: boolean;
     readonly isAutoReconnectAttempt?: boolean;
+    readonly acceptAllOverride?: boolean;
   }): Promise<{
     /** Whether the Bluetooth GATT session and Lqm2.r handshake succeeded. */
     readonly connected: boolean;
@@ -1098,10 +1124,13 @@ export class Bg02StudioApp {
         ? null
         : prevOutcome;
 
+    const useAcceptAll = options.acceptAllOverride ?? this.store.snapshot.acceptAllDevices;
+
     this.store.patchState({
       preparingSend: null,
       connectionStatus: "connecting",
       pendingConnectDeviceId: options.useChooser ? null : (options.targetDeviceId ?? null),
+      pickerCancelledWithFilter: false,
       sendOutcome: nextOutcomeOnStart,
       actionErrorBanner: null,
     });
@@ -1110,7 +1139,7 @@ export class Bg02StudioApp {
       const baseMetadata = await this.client.connect({
         reuseDevice: !options.useChooser,
         deviceId: options.targetDeviceId,
-        acceptAllDevices: this.store.snapshot.acceptAllDevices,
+        acceptAllDevices: useAcceptAll,
         preferWriteWithoutResponse: this.store.snapshot.preferWriteWithoutResponse,
       });
 
@@ -1196,12 +1225,14 @@ export class Bg02StudioApp {
       const isPickerCancel =
         err instanceof Error &&
         (err.name === "NotFoundError" || err.name === "AbortError");
+      const offerShowAllFallback = options.useChooser && isPickerCancel && !useAcceptAll;
 
       // Preserve prior live session when picker dialog is dismissed without choosing
       if (isPickerCancel && wasConnectedBefore && this.client.isConnected && prevActiveId) {
         this.store.patchState({
           connectionStatus: "connected",
           pendingConnectDeviceId: null,
+          pickerCancelledWithFilter: offerShowAllFallback,
           activeDeviceId: prevActiveId,
           metadata: prevMetadata,
         });
@@ -1247,6 +1278,7 @@ export class Bg02StudioApp {
       this.store.patchState({
         connectionStatus: stillConnected ? "connected" : "disconnected",
         pendingConnectDeviceId: null,
+        pickerCancelledWithFilter: offerShowAllFallback,
         activeDeviceId: stillConnected ? this.client.activeId : null,
         metadata: stillConnected ? prevMetadata : null,
         sendOutcome: nextOutcome,
@@ -1387,8 +1419,10 @@ export class Bg02StudioApp {
       if (!isBackgroundPoll || !dialInfo) {
         dialInfo = await this.client.getDialInfo();
       }
-    } catch {
-      // Keep nullable when firmware omits 0x20/0x02 response
+    } catch (err) {
+      // Keep nullable when firmware omits or returns invalid 0x20/0x02 response
+      const reason = err instanceof Error ? err.message : String(err);
+      this.store.appendLog("warn", `GET_DIAL_INFO skipped/rejected: ${reason}`);
     }
 
     try {
@@ -1494,12 +1528,27 @@ export class Bg02StudioApp {
       if (this.store.snapshot.activeScreen === "home") {
         this.navigateTo("editor", { direction: "forward" });
       }
-    } catch {
-      // Preserve existing loaded image & draft cleanly on corrupted file
+    } catch (err) {
+      // Preserve existing loaded image & draft cleanly on oversized or corrupted file
       const h = this.i18n.t.home;
+      let errorMessage = hadContentBefore ? h.imageLoadErrorKeepDraft : h.imageLoadErrorEmpty;
+      if (err instanceof ImageInputLimitError) {
+        if (err.code === "file_too_large") {
+          const maxMb = Math.round(MAX_INPUT_IMAGE_BYTES / (1024 * 1024));
+          errorMessage = interpolate(
+            hadContentBefore ? h.imageFileTooLargeKeepDraft : h.imageFileTooLargeEmpty,
+            { maxMb }
+          );
+        } else if (err.code === "dimensions_too_large") {
+          errorMessage = interpolate(
+            hadContentBefore ? h.imageDimensionsTooLargeKeepDraft : h.imageDimensionsTooLargeEmpty,
+            { maxPx: MAX_INPUT_IMAGE_DIMENSION_PX }
+          );
+        }
+      }
       this.store.patchState({
         isLoadingImage: false,
-        imageLoadError: hadContentBefore ? h.imageLoadErrorKeepDraft : h.imageLoadErrorEmpty,
+        imageLoadError: errorMessage,
       });
     }
   }

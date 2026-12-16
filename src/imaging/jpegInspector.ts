@@ -4,6 +4,7 @@
  * before transmission so unsupported Progressive JPEGs never reach the BG02 badge.
  */
 
+import { isValidDialChunkLength, isValidDialDimensions } from "../ble/frameCodec";
 import type { ConnectedDeviceMetadata, DisplayShape } from "../ble/types";
 import type { JpegInspectionResult } from "./types";
 
@@ -173,7 +174,10 @@ export function assessDeviceUploadSupport(
       algorithm: dialInfo.algorithm,
     };
   }
-  if (dialInfo.width <= 0 || dialInfo.height <= 0) {
+  if (
+    !isValidDialDimensions(dialInfo.width, dialInfo.height) ||
+    !isValidDialChunkLength(dialInfo.watchThemeShortPkgLength)
+  ) {
     return { supported: false, reason: "invalid_dimensions" };
   }
   return {

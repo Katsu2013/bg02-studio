@@ -17,6 +17,8 @@ export interface BadgesListHandlers {
   readonly onBack: () => void;
   /** Opens Web Bluetooth picker to pair and register a new BG02 badge. */
   readonly onAddBadge: () => void;
+  /** Opens unfiltered Web Bluetooth picker when the badge was not listed under default filters. */
+  readonly onAddBadgeAcceptAll: () => void;
   /** Retries connecting to the badge whose add/pair handshake failed. */
   readonly onRetryConnect: () => void;
   /** Reopens the Web Bluetooth picker after a failed pairing/connection attempt. */
@@ -63,6 +65,8 @@ export class BadgesListPanel {
   private readonly stepHintEl: HTMLParagraphElement;
   /** Primary button opening Web Bluetooth chooser to pair a badge. */
   private readonly addBadgeBtn: IconButtonHandle;
+  /** Fallback button opening unfiltered BLE chooser after a filtered picker cancel. */
+  private readonly searchAllBleBtn: HTMLButtonElement;
 
   /**
    * Builds Screen 4 DOM nodes and wires button handlers.
@@ -144,6 +148,10 @@ export class BadgesListPanel {
     );
     this.addBadgeBtn.button.addEventListener("click", handlers.onAddBadge);
 
+    this.searchAllBleBtn = createButton("btn btn-ghost btn-sm", initialDict.home.btnSearchAllBle);
+    this.searchAllBleBtn.hidden = true;
+    this.searchAllBleBtn.addEventListener("click", handlers.onAddBadgeAcceptAll);
+
     this.element = createEl(
       "section",
       {
@@ -158,6 +166,7 @@ export class BadgesListPanel {
         this.connectAlertEl,
         this.stepHintEl,
         this.addBadgeBtn.button,
+        this.searchAllBleBtn,
       ]
     );
   }
@@ -183,6 +192,7 @@ export class BadgesListPanel {
     this.connectRetryBtn.textContent = b.btnRetryAdd;
     this.connectReselectBtn.textContent = nextDict.send.btnReselectBluetooth;
     this.addBadgeBtn.labelEl.textContent = b.btnAddBadge;
+    this.searchAllBleBtn.textContent = nextDict.home.btnSearchAllBle;
     this.render(state, webBluetoothAvailable);
   }
 
@@ -200,6 +210,12 @@ export class BadgesListPanel {
       state.badgesReturnScreen === "send" ? b.btnBackSend : b.btnBackHome;
     this.addBadgeBtn.labelEl.textContent = isConnecting ? b.statusConnecting : b.btnAddBadge;
     this.addBadgeBtn.button.disabled = !webBluetoothAvailable || isConnecting || isUploading;
+    this.searchAllBleBtn.hidden =
+      !state.pickerCancelledWithFilter ||
+      state.acceptAllDevices ||
+      !webBluetoothAvailable ||
+      isConnecting ||
+      isUploading;
 
     if (!isConnecting && state.sendOutcome?.kind === "connect_failed") {
       const o = state.sendOutcome;

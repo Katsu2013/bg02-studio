@@ -35,6 +35,8 @@ export interface SendPanelHandlers {
   readonly onSelectSavedTarget: (deviceId: string) => void;
   /** Opens the Web Bluetooth device picker to select a new or replacement target badge. */
   readonly onChooseTargetViaPicker: () => void;
+  /** Opens the unfiltered Web Bluetooth picker when the badge was not listed under default filters. */
+  readonly onChooseTargetAcceptAll: () => void;
   /** Connects to the currently selected saved target (or executes send once connected). */
   readonly onConnectSelectedTarget: () => void;
   /** Starts WatchTheme3 upload of the confirmed draft to the connected selected badge. */
@@ -153,6 +155,8 @@ export class SendPanel {
   private readonly secondaryActionBtn: IconButtonHandle;
   /** Tertiary action button opening device diagnostics or troubleshooting. */
   private readonly tertiaryActionBtn: IconButtonHandle;
+  /** One-shot fallback button opening unfiltered BLE chooser after a filtered picker cancel. */
+  private readonly searchAllBleBtn: HTMLButtonElement;
   /** Mutable state reference read by click listeners on the primary button. */
   private readonly actionModeRef: SendActionModeRef = { mode: "none" };
 
@@ -388,10 +392,15 @@ export class SendPanel {
 
     this.tertiaryActionBtn.button.addEventListener("click", handlers.onOpenMyBadges);
 
+    this.searchAllBleBtn = createButton("btn btn-ghost btn-sm", initialDict.home.btnSearchAllBle);
+    this.searchAllBleBtn.hidden = true;
+    this.searchAllBleBtn.addEventListener("click", handlers.onChooseTargetAcceptAll);
+
     const actionsStack = createEl("div", { className: "send-actions-stack" }, [
       this.primaryActionBtn.button,
       this.secondaryActionBtn.button,
       this.tertiaryActionBtn.button,
+      this.searchAllBleBtn,
     ]);
 
     const targetCard = createEl("section", { className: "surface-card send-target-card" }, [
@@ -452,6 +461,7 @@ export class SendPanel {
     this.supportedEnvSummaryEl.firstElementChild!.textContent = s.viewSupportedEnvSummary;
     this.supportedEnvBodyEl.textContent = s.supportedEnvBody;
     this.overwriteNoticeEl.textContent = s.replaceCustomSlotNote;
+    this.searchAllBleBtn.textContent = nextDict.home.btnSearchAllBle;
     this.render(state, exportCanvas, webBluetoothAvailable);
   }
 
@@ -552,6 +562,12 @@ export class SendPanel {
     this.stateSubtleMetaEl.hidden = true;
     this.secondaryActionBtn.button.hidden = false;
     this.tertiaryActionBtn.button.hidden = false;
+    this.searchAllBleBtn.hidden =
+      !state.pickerCancelledWithFilter ||
+      state.acceptAllDevices ||
+      !webBluetoothAvailable ||
+      isInFlightBle ||
+      isCompleted;
     this.primaryActionBtn.button.disabled = false;
     this.secondaryActionBtn.button.disabled = false;
     this.tertiaryActionBtn.button.disabled = false;

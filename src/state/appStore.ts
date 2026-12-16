@@ -135,8 +135,10 @@ export interface AppStateSnapshot {
   readonly canReconnect: boolean;
   /** Verified hardware/display telemetry for the live connected badge only. */
   readonly metadata: ConnectedDeviceMetadata | null;
-  /** Discovery toggle enabling `acceptAllDevices: true` when UUID ads are omitted. */
+  /** Discovery toggle enabling `acceptAllDevices: true` when UUID/name filters omit a device. */
   readonly acceptAllDevices: boolean;
+  /** `true` right after a filtered chooser was canceled so the UI can offer a one-shot show-all fallback. */
+  readonly pickerCancelledWithFilter: boolean;
   /** Write pacing preference (`writeValueWithoutResponse` vs ACKed `writeValueWithResponse`). */
   readonly preferWriteWithoutResponse: boolean;
   /** Non-deleted saved BG02 badge profiles persisted in browser storage. */
@@ -234,7 +236,8 @@ export class AppStore {
       connectionStatus: "disconnected",
       canReconnect: false,
       metadata: null,
-      acceptAllDevices: true,
+      acceptAllDevices: false,
+      pickerCancelledWithFilter: false,
       preferWriteWithoutResponse: false,
       savedDevices,
       deletedDeviceIds,

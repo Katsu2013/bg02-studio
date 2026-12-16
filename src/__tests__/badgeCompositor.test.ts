@@ -3,7 +3,13 @@ import {
   clampRelativeScale,
   computeContainRelativeScale,
   computeCoverScale,
+  ImageInputLimitError,
+  loadLocalImageFile,
+  MAX_INPUT_IMAGE_BYTES,
+  MAX_INPUT_IMAGE_DIMENSION_PX,
   normalizeRotationDeg,
+  validateInputImageDimensions,
+  validateInputImageFileSize,
 } from "../imaging/badgeCompositor";
 import { resolveTargetGeometry } from "../main";
 import type { ClockDialInfo } from "../ble/types";
@@ -59,6 +65,36 @@ describe("badgeCompositor transform & geometry math", () => {
       width: 320,
       height: 320,
       shape: "square",
+    });
+
+    // Out-of-range malicious or corrupted dimensions must fall back safely to 240x240
+    expect(
+      resolveTargetGeometry({ ...squareMock, width: 32767, height: 32767 })
+    ).toEqual({ width: 240, height: 240, shape: "round" });
+    expect(
+      resolveTargetGeometry({ ...squareMock, width: 8, height: 8 })
+    ).toEqual({ width: 240, height: 240, shape: "round" });
+  });
+
+  it("enforces input image byte size and pixel dimension bounds", async () => {
+    expect(() => validateInputImageFileSize(1024)).not.toThrow();
+    expect(() => validateInputImageFileSize(MAX_INPUT_IMAGE_BYTES)).not.toThrow();
+    expect(() => validateInputImageFileSize(0)).toThrow(ImageInputLimitError);
+    expect(() => validateInputImageFileSize(MAX_INPUT_IMAGE_BYTES + 1)).toThrow(ImageInputLimitError);
+
+    expect(() => validateInputImageDimensions(4032, 3024)).not.toThrow();
+    expect(() => validateInputImageDimensions(MAX_INPUT_IMAGE_DIMENSION_PX, 4000)).not.toThrow();
+    expect(() => validateInputImageDimensions(0, 240)).toThrow(ImageInputLimitError);
+    expect(() => validateInputImageDimensions(MAX_INPUT_IMAGE_DIMENSION_PX + 1, 240)).toThrow(
+      ImageInputLimitError
+    );
+    // 8000x8000 = 64MP exceeds MAX_INPUT_IMAGE_PIXELS (40MP)
+    expect(() => validateInputImageDimensions(8000, 8000)).toThrow(ImageInputLimitError);
+
+    const oversizedFile = { size: MAX_INPUT_IMAGE_BYTES + 1, name: "huge.jpg" } as File;
+    await expect(loadLocalImageFile(oversizedFile)).rejects.toMatchObject({
+      name: "ImageInputLimitError",
+      code: "file_too_large",
     });
   });
 });
