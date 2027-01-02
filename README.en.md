@@ -5,6 +5,8 @@
 A **100% local, zero-backend, TypeScript-based Progressive Web App (PWA)** for the **BG02 (E-BADGE)** Bluetooth electronic badge.  
 Using the Web Bluetooth API in Chrome or Edge, you can align any image to the badge's circular 240×240 frame, optionally overlay text, generate a verified Baseline JPEG, and transfer it directly over BLE.
 
+**▶ Use it in your browser (no install): https://katsu2013.github.io/bg02-studio/**
+
 ---
 
 ## Background & Motivation

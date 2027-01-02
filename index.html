@@ -8,21 +8,68 @@
     <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
-      content="Privacy-first, 100% local TypeScript PWA for composing circular 240x240 display images for the BG02 (E-BADGE) via Web Bluetooth."
+      content="電子缶バッジBG02（E-BADGE）へ、ブラウザから写真を円形に整えてBluetooth転送できる無料PWA。画像は端末内だけで処理し、外部サーバーへ送信しません。Chrome／Edge対応、公式アプリ不要。"
     />
+    <!-- canonical と OGP/Twitter Card のみ正規公開 URL を絶対 URL で固定（アプリ本体アセットは base: './' の相対パスを維持） -->
+    <link rel="canonical" href="https://katsu2013.github.io/bg02-studio/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BG02 Studio" />
+    <meta property="og:title" content="BG02 Studio｜電子缶バッジBG02に写真を送る無料Webアプリ" />
+    <meta
+      property="og:description"
+      content="電子缶バッジBG02（E-BADGE）へ、ブラウザから写真を円形に整えてBluetooth転送できる無料PWA。画像は端末内だけで処理し、外部サーバーへ送信しません。Chrome／Edge対応、公式アプリ不要。"
+    />
+    <meta property="og:url" content="https://katsu2013.github.io/bg02-studio/" />
+    <meta property="og:image" content="https://katsu2013.github.io/bg02-studio/icons/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="BG02 Studio｜電子缶バッジBG02に写真を送る無料Webアプリ" />
+    <meta
+      name="twitter:description"
+      content="電子缶バッジBG02（E-BADGE）へ、ブラウザから写真を円形に整えてBluetooth転送できる無料PWA。画像は端末内だけで処理し、外部サーバーへ送信しません。Chrome／Edge対応、公式アプリ不要。"
+    />
+    <meta name="twitter:image" content="https://katsu2013.github.io/bg02-studio/icons/icon-512.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="stylesheet" href="./src/ui/styles.css" />
     <link rel="stylesheet" href="./src/ui/home.css" />
-    <title>BG02 Studio</title>
+    <title>BG02 Studio｜電子缶バッジBG02に写真を送る無料Webアプリ</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "BG02 Studio",
+        "url": "https://katsu2013.github.io/bg02-studio/",
+        "description": "電子缶バッジBG02（E-BADGE）へ、ブラウザから写真を円形に整えてBluetooth転送できる無料PWA。画像は端末内だけで処理し、外部サーバーへ送信しません。Chrome／Edge対応、公式アプリ不要。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows, macOS, Linux, Android",
+        "browserRequirements": "Chrome or Edge with Web Bluetooth API",
+        "inLanguage": ["ja", "en"],
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="startup" class="startup" role="status" aria-label="BG02 Studio">
       <img src="./icons/studio.svg" alt="" width="64" height="64" />
       <strong>BG02 Studio</strong>
     </div>
-    <noscript><p>JavaScript is required to use BG02 Studio.</p></noscript>
+    <noscript>
+      <p>
+        BG02 Studioは、電子缶バッジBG02へブラウザから写真を送る無料Webアプリです。利用にはJavaScriptの有効化と、ChromeまたはEdgeが必要です。画像は端末内だけで処理され、外部サーバーへ送信されません。
+      </p>
+      <p lang="en">
+        BG02 Studio is a free web app that sends photos to the BG02 electronic badge from your browser. It requires JavaScript and Chrome or Edge. Images are processed only on your device.
+      </p>
+    </noscript>
     <div id="app" class="app-shell" hidden></div>
     <dialog id="first-run-guide" class="first-run-guide" aria-labelledby="first-run-title" aria-describedby="first-run-copy">
       <div class="guide-spotlight" aria-hidden="true"></div>

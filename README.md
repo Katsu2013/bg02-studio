@@ -5,6 +5,8 @@
 電子缶バッジ **BG02 (E-BADGE)** 向けの、**完全ローカル動作・外部サーバー通信ゼロ・TypeScript 製 PWA** です。  
 Web Bluetooth API を利用し、ブラウザ上（Chrome / Edge）から直接画像を円形フレームへ位置合わせして生成・転送できます。
 
+**▶ ブラウザで使う（インストール不要）: https://katsu2013.github.io/bg02-studio/**
+
 ---
 
 ## 作成の経緯・背景
